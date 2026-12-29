@@ -1,0 +1,264 @@
+﻿<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Новогодний переполох</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,#0b1746,#27307a 55%,#5b2a75) fixed;color:#fff;font:600 18px Nunito,sans-serif;text-align:center;padding:16px}
+h1,h2{font-family:Unbounded,sans-serif;line-height:1.3;margin:12px auto}h1{font-size:clamp(22px,3vw,38px)}h2{font-size:clamp(18px,2vw,26px)}
+button,input{font:800 20px Nunito,sans-serif;border:0;border-radius:16px;padding:14px 22px;margin:6px}
+button{background:linear-gradient(#ffe29a,#ffc247);color:#1b1f55;cursor:pointer;box-shadow:0 6px 18px #0005}
+button:disabled{opacity:.35}
+.wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+main{flex:3 1 500px}aside{flex:1 1 230px;text-align:left}
+main,aside{background:#ffffff17;border:1px solid #ffffff33;border-radius:24px;padding:18px;backdrop-filter:blur(8px)}
+aside div{display:flex;justify-content:space-between;gap:8px;background:#ffffff1c;border-radius:12px;padding:6px 12px;margin:6px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.opt{background:#fff;color:#1b1f55;border-radius:16px;padding:18px;margin:0}
+.ok{background:#5ee6a0}
+#qr{display:inline-block;background:#fff;padding:12px;border-radius:16px}
+.santa{width:150px}.talk .santa{animation:t .5s infinite alternate}@keyframes t{to{transform:translateY(-6px) rotate(3deg)}}
+.buzz{width:min(75vw,320px);height:min(75vw,320px);border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff7b7b,#d61f3c);color:#fff;font-size:44px;box-shadow:0 14px 0 #86102a}
+</style></head><body><div id="app"></div>
+<script>
+// ВОПРОСЫ: [тема, вопрос, [4 варианта], номер верного (с 0), баллы]
+const Q=[
+["Новый год","Сколько виноградин съедают испанцы под бой часов?",["7","10","12","24"],2,100],
+["Новый год","С какого месяца начинался год на Руси незадолго до реформы Петра I?",["Сентябрь","Январь","Май","Ноябрь"],0,200],
+["Новый год","В каком российском городе находится вотчина Деда Мороза?",["Суздаль","Великий Устюг","Кострома","Мышкин"],1,100],
+["Кино","Куда идут друзья 31 декабря в «Иронии судьбы»?",["На каток","В кино","В ресторан","В баню"],3,100],
+["Кино","Кто снял «Карнавальную ночь»?",["Гайдай","Данелия","Рязанов","Меньшов"],2,200],
+["Кино","Как зовут мальчика из фильма «Один дома»?",["Кевин","Гарри","Макс","Питер"],0,100],
+["Мультики","Откуда песня «Кабы не было зимы»?",["«Умка»","«Зима в Простоквашино»","«Двенадцать месяцев»","«Снеговик-почтовик»"],1,100],
+["Мультики","Как зовут снеговика из «Холодного сердца»?",["Свен","Кристофф","Ханс","Олаф"],3,100],
+["Мир","В какой стране придумали оливье в его первом, ресторанном виде?",["Франция","Бельгия","Россия","Италия"],2,200],
+["Мир","Какая из этих стран одной из первых встречает Новый год?",["Кирибати","Япония","Бразилия","Исландия"],0,200],
+["Природа","Сколько лучей обычно у снежинки?",["5","6","7","8"],1,100],
+["Природа","У кого из этих оленей рога носят и самки?",["Лось","Благородный олень","Косуля","Северный олень"],3,300],
+["Природа","Какого цвета кожа у белого медведя?",["Белая","Розовая","Серая в пятнах","Чёрная"],3,200],
+["Загадки","Что можно приготовить, но нельзя съесть?",["Холодец","Уроки","Торт","Кашу"],1,100],
+["Загадки","Сколько месяцев в году имеют 28 дней?",["Один","Два","Все двенадцать","Ни одного"],2,200],
+["Традиции","Какой фрукт стал символом советского Нового года?",["Мандарин","Яблоко","Банан","Груша"],0,100],
+["Традиции","Как зовут внучку Деда Мороза?",["Метелица","Снегурочка","Снежная королева","Зимушка"],1,100],
+["Финал","Кто написал пьесу-сказку «Снегурочка»?",["Пушкин","Чехов","Островский","Толстой"],2,500]
+];
+const MORE=`# Новый год
+Какое дерево наряжают на Новый год в России?|Ель|Берёзу|Дуб|Клён
+На чём ездит Санта-Клаус?|На санях с оленями|На метле|На верблюде|На паровозе
+Сколько раз бьют куранты в полночь?|12|10|6|24
+Где находятся главные куранты России?|На Спасской башне|На Троицкой башне|На ГУМе|На Останкинской башне
+Как зовут Деда Мороза в Финляндии?|Йоулупукки|Пер Ноэль|Баббо Натале|Санта Николас
+Какой салат называют «селёдка под шубой»?|Слоёный со свёклой|Из крабовых палочек|С курицей и ананасом|Из капусты
+Какое животное является символом 2027 года по восточному календарю?|Коза|Лошадь|Обезьяна|Дракон
+Кто приносит подарки детям в Италии 6 января?|Фея Бефана|Снегурочка|Гном Ниссе|Пасхальный кролик
+Из чего традиционно делают холодец?|Из мясного бульона|Из молока|Из киселя|Из кваса
+В каком месяце Рождество у православных в России?|В январе|В декабре|В феврале|В ноябре
+# Сказки
+Кто снёс золотое яичко?|Курочка Ряба|Гусыня|Утка|Жар-птица
+Во что превратилась карета Золушки в полночь?|В тыкву|В арбуз|В репу|В корзину
+Где спрятана смерть Кощея?|В игле|В кольце|В мече|В сундуке с золотом
+Кто тянул репку последним?|Мышка|Кошка|Жучка|Внучка
+На чём летает Баба-яга?|В ступе|На ковре|На гусе|В корыте
+Что потеряла Золушка на балу?|Туфельку|Перчатку|Корону|Веер
+Кто съел Колобка?|Лиса|Волк|Медведь|Заяц
+Как звали девочку, которая растаяла у костра?|Снегурочка|Алёнушка|Настенька|Герда
+Кого искала Герда?|Кая|Карлсона|Ганса|Емелю
+Что поймал Емеля в проруби?|Щуку|Карася|Золотую рыбку|Сома
+Какой цветок просила дочь купца?|Аленький|Голубой|Каменный|Белый
+# Мультики
+Как зовут кота из Простоквашино?|Матроскин|Леопольд|Базилио|Том
+Что любит Винни-Пух?|Мёд|Морковь|Рыбу|Сыр
+Кто друг крокодила Гены?|Чебурашка|Пятачок|Шарик|Кеша
+Кого догоняет волк в «Ну, погоди!»?|Зайца|Кота|Поросёнка|Лиса
+Где живёт Карлсон?|На крыше|В подвале|В дупле|На чердаке школы
+Как зовут рыжего героя, поющего про лопату?|Антошка|Незнайка|Вовка|Петя
+Кто живёт в ананасе на дне моря?|Губка Боб|Немо|Патрик|Русалочка
+Как зовут львёнка из «Короля Льва»?|Симба|Алекс|Бонифаций|Шрам
+Кто Шрек по своей природе?|Огр|Тролль|Гном|Гоблин
+Как зовут попугая из мультфильма о блудном попугае?|Кеша|Гоша|Рома|Чика
+# Кино
+В каком фильме поют «Песенку о медведях»?|Кавказская пленница|Бриллиантовая рука|Служебный роман|Девчата
+Кто сказал: «Шеф, всё пропало!»?|Лёлик из «Бриллиантовой руки»|Шурик|Ипполит|Остап Бендер
+В каком фильме есть Шурик и студент Дуб?|Операция «Ы»|Джентльмены удачи|Афоня|Гараж
+Кто сыграл Женю Лукашина?|Андрей Мягков|Юрий Яковлев|Андрей Миронов|Олег Басилашвили
+В какой школе учится Гарри Поттер?|Хогвартс|Шармбатон|Дурмстранг|Нарния
+Какой фильм-сказка про Настеньку и Ивана?|Морозко|Финист|Варвара-краса|Марья-искусница
+# Природа
+Какое животное самое высокое на Земле?|Жираф|Слон|Верблюд|Лось
+Кто спит зимой в берлоге?|Медведь|Волк|Заяц|Лиса
+Сколько ног у паука?|8|6|10|12
+Какая птица не умеет летать?|Пингвин|Чайка|Сова|Ласточка
+Какое самое крупное животное на планете?|Синий кит|Африканский слон|Кашалот|Белая акула
+Кто меняет серую шубку на белую?|Заяц-беляк|Ёж|Барсук|Кабан
+Из чего пчёлы делают мёд?|Из нектара|Из росы|Из смолы|Из листьев
+Какое дерево сбрасывает хвою на зиму?|Лиственница|Сосна|Ель|Пихта
+Какое млекопитающее умеет летать?|Летучая мышь|Белка-летяга|Пингвин|Утконос
+# География
+Столица России?|Москва|Санкт-Петербург|Казань|Новгород
+Самое глубокое озеро в мире?|Байкал|Ладожское|Танганьика|Виктория
+Самый большой океан?|Тихий|Атлантический|Индийский|Северный Ледовитый
+В какой стране стоит Эйфелева башня?|Во Франции|В Италии|В Испании|В Англии
+На каком материке живут пингвины и нет постоянных жителей?|В Антарктиде|В Австралии|В Африке|В Азии
+Столица Японии?|Токио|Пекин|Сеул|Бангкок
+Самая большая по площади страна?|Россия|Канада|Китай|США
+Где находятся пирамиды Гизы?|В Египте|В Мексике|В Индии|В Греции
+В какое море впадает Волга?|В Каспийское|В Чёрное|В Азовское|В Балтийское
+# Наука
+Какая планета ближе всех к Солнцу?|Меркурий|Венера|Марс|Земля
+Кто первым полетел в космос?|Юрий Гагарин|Нил Армстронг|Герман Титов|Алексей Леонов
+При скольких градусах Цельсия замерзает чистая вода?|0|10|-10|4
+Сколько цветов в радуге?|7|5|6|9
+Какую планету называют красной?|Марс|Юпитер|Сатурн|Венеру
+Какой газ мы вдыхаем, чтобы жить?|Кислород|Гелий|Водород|Неон
+Сколько дней в високосном году?|366|365|364|360
+# Загадки
+Что становится мокрее, когда сушит?|Полотенце|Губка для обуви|Зонт|Фен
+Что растёт вниз головой зимой?|Сосулька|Сугроб|Морковь|Гриб
+Что можно увидеть с закрытыми глазами?|Сон|Радугу|Звук|Тень
+Без рук, без ног, а ворота открывает?|Ветер|Дождь|Мороз|Ключ
+Сколько горошин входит в пустой стакан?|Ни одной: они не ходят|Около ста|Двести|Зависит от стакана
+Что принадлежит вам, но другие пользуются им чаще?|Имя|Телефон|Кошелёк|Расчёска
+# Еда и разное
+Какой фрукт сушат, чтобы получить изюм?|Виноград|Сливу|Абрикос|Инжир
+Из какой страны родом пицца в привычном виде?|Из Италии|Из США|Из Греции|Из Франции
+Главный овощ в борще, дающий цвет?|Свёкла|Морковь|Перец|Помидор
+Из чего делают попкорн?|Из кукурузы|Из риса|Из гороха|Из пшена
+Сколько клеток на шахматной доске?|64|32|100|81
+Сколько игроков одной футбольной команды на поле?|11|10|9|12
+Сколько струн у классической гитары?|6|4|7|12
+Какого цвета не бывает на светофоре для машин?|Синего|Красного|Жёлтого|Зелёного
+Сколько минут в двух часах?|120|100|200|140
+Как называют дом из снега у народов Севера?|Иглу|Юрта|Чум|Вигвам
+Сколько месяцев в году?|12|10|11|13
+Какой праздник отмечают 8 марта?|Женский день|День знаний|День Победы|День космонавтики
+Как называется детёныш лошади?|Жеребёнок|Телёнок|Ягнёнок|Козлёнок
+Какой напиток получают из какао-бобов с молоком?|Какао|Компот|Морс|Квас`;
+let topic="";const extra=[];
+for(const line of MORE.split("\n")){
+ if(line[0]==="#"){topic=line.slice(2);continue}
+ const [text,right,...wrong]=line.split("|"),pos=(extra.length*7+3)%4;
+ wrong.splice(pos,0,right);extra.push([topic,text,wrong,pos,100]);
+}
+Q.splice(Q.length-1,0,...extra);
+const $=id=>document.getElementById(id),app=$("app");
+const SANTA='<svg class="santa" viewBox="0 0 200 200" role="img" aria-label="Дед Мороз"><path d="M45 80Q60 5 135 20Q175 35 170 95L145 70Z" fill="#d61f3c"/><circle cx="170" cy="98" r="14" fill="#fff"/><circle cx="100" cy="95" r="45" fill="#ffd2b3"/><path d="M45 100Q40 190 100 195Q160 190 155 100Q130 140 100 125Q70 140 45 100Z" fill="#fff"/><rect x="45" y="55" width="110" height="24" rx="12" fill="#fff"/><circle cx="82" cy="92" r="5" fill="#1b1f55"/><circle cx="118" cy="92" r="5" fill="#1b1f55"/><circle cx="70" cy="108" r="9" fill="#ff9d9d"/><circle cx="130" cy="108" r="9" fill="#ff9d9d"/><path d="M100 112Q75 135 62 115Q85 100 100 112Q115 100 138 115Q125 135 100 112Z" fill="#eef4ff"/><circle cx="100" cy="106" r="10" fill="#ff8f8f"/></svg>';
+const NET="wss://broker.emqx.io:8084/mqtt";
+const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+const room=new URLSearchParams(location.search).get("room");
+const load=k=>{try{return JSON.parse(localStorage[k])}catch(e){return null}};
+const save=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch(e){}};
+room?player():host();
+
+function host(){
+ const S={code:"ny"+Math.random().toString(36).slice(2,8),P:{},i:-1,phase:"lobby",who:null,out:[]};
+ const conns={};let left=0,msg="";
+ const base="nyquiz/"+S.code;
+ const url=location.href.split(/[?#]/)[0]+"?room="+S.code;
+ const net=mqtt.connect(NET);
+ const state=id=>{const q=Q[S.i],mine=S.who===id;return{phase:S.phase,out:S.out.includes(id),score:S.P[id].score,place:top().indexOf(S.P[id])+1,opts:S.phase==="answer"&&mine?q[2]:null}};
+ net.on("connect",()=>{net.subscribe(base+"/host",{qos:1});msg="";draw()});
+ net.on("offline",()=>{msg="Нет связи с сервером, переподключаемся…";draw()});
+ net.on("message",(t,m)=>{
+  let d;try{d=JSON.parse(m)}catch(e){return}
+  const id=d.id;
+  if(d.t==="join"){
+   const fresh=!S.P[id];S.P[id]=S.P[id]||{score:0};S.P[id].name=String(d.name).slice(0,16);
+   conns[id]={open:true,send:o=>net.publish(base+"/p/"+id,JSON.stringify(o))};
+   if(fresh)draw();else conns[id].send(state(id));return;
+  }
+  if(!S.P[id])return;
+  if(d.t==="buzz"&&S.phase==="open"&&!S.out.includes(id)){S.phase="answer";S.who=id;left=20;draw()}
+  if(d.t==="pick"&&S.phase==="answer"&&S.who===id)answer(d.n);
+ });
+ function answer(n){
+  const q=Q[S.i],p=S.P[S.who];
+  if(n===q[3]){p.score+=q[4];msg=p.name+": верно, +"+q[4];S.phase="done"}
+  else{p.score-=q[4]/2;msg=(n<0?p.name+": время вышло, −":p.name+": мимо, −")+q[4]/2;S.out.push(S.who);S.who=null;S.phase="open"}
+  draw();
+ }
+ setInterval(()=>{if(S.phase==="answer"){if(--left<=0)answer(-1);else if($("t"))$("t").textContent=left}},1000);
+ let spoken="",typer;
+ function say(t){if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="ru-RU";const v=speechSynthesis.getVoices().filter(v=>v.lang.startsWith("ru"));
+  u.voice=[/Dmitry|Дмитрий/,/Natural/,/Pavel|Павел/,/Google/].map(r=>v.find(x=>r.test(x.name))).find(Boolean)||v[0]||null;u.rate=.92;u.pitch=.85;
+  u.onstart=()=>app.querySelector("main")?.classList.add("talk");u.onend=()=>app.querySelector(".talk")?.classList.remove("talk");speechSynthesis.speak(u)}
+ function presenter(){
+  const q=Q[S.i];let line="";
+  if(S.phase==="read")line="Внимание, вопрос! "+q[1]+" Варианты: "+q[2].join(", ");
+  else if(S.phase==="answer")line="Отвечает "+S.P[S.who].name;
+  else if(S.phase==="open"&&msg)line=msg;
+  else if(S.phase==="done")line=(msg.includes("верно")?msg+". ":"")+"Правильный ответ: "+q[2][q[3]];
+  else if(S.phase==="end")line="С Новым годом! Игра окончена, поздравляем победителя!";
+  const key=S.i+line;if(!line||key===spoken)return;spoken=key;say(line);
+  if(S.phase==="read"){clearInterval(typer);const el=app.querySelector("h1");let n=0;el.textContent="";
+   typer=setInterval(()=>{el.textContent=q[1].slice(0,++n);if(n>=q[1].length)clearInterval(typer)},55)}
+ }
+ window.act=a=>{
+  if(a==="next"){S.i++;S.out=[];S.who=null;msg="";S.phase=S.i<Q.length?"read":"end"}
+  if(a==="open")S.phase="open";
+  if(a==="skip")S.phase="done";
+  if(a==="reset"){try{localStorage.removeItem("quiz-host")}catch(e){}location.reload();return}
+  draw();
+ };
+ document.onkeydown=e=>{if(e.code!=="Space")return;e.preventDefault();
+  if(S.phase==="read")act("open");else if(S.phase==="done"||S.phase==="lobby")act("next")};
+ const top=()=>Object.values(S.P).sort((a,b)=>b.score-a.score);
+ const board=()=>"<aside><h2>🏆 Баллы</h2>"+(top().map((p,i)=>`<div><span>${i+1}. ${esc(p.name)}</span><b>${p.score}</b></div>`).join("")||"Ждём игроков")+"</aside>";
+ const btn=(a,t)=>`<button onclick="act('${a}')">${t}</button>`;
+ function draw(){
+  save("quiz-host",S);
+  const q=Q[S.i];
+  for(const id in conns)if(conns[id].open)conns[id].send(state(id));
+  let h="";
+  if(S.phase==="lobby"){
+   h=SANTA+`<h1>Новогодний переполох</h1><p>Наведите камеру телефона на код</p><div id="qr"></div><p>${esc(url)}</p><p>Игроков: ${top().length}</p>${btn("next","Начать игру")}`;
+   if(location.protocol==="file:")h="<h2>Сначала выложите файл в интернет (например, на Netlify Drop), иначе телефоны не подключатся</h2>"+h;
+  }else if(S.phase==="end"){
+   h="<h1>Итоги вечера</h1>"+top().map((p,i)=>`<h2>${["🥇","🥈","🥉"][i]||i+1+"."} ${esc(p.name)}: ${p.score}</h2>`).join("")+btn("reset","Новая игра");
+  }else{
+   h=`${SANTA}<p>${q[0]}, вопрос ${S.i+1} из ${Q.length}, ${q[4]} баллов</p><h1>${q[1]}</h1><div class="grid">`+
+   q[2].map((o,n)=>`<div class="opt ${S.phase==="done"&&n===q[3]?"ok":""}">${o}</div>`).join("")+"</div>";
+   if(S.phase==="answer")h+=`<h2>Отвечает ${esc(S.P[S.who].name)}: <span id="t">${left}</span></h2>`;
+   h+=`<h2>${esc(msg)}</h2>`;
+   if(S.phase==="read")h+=btn("open","Открыть кнопки (пробел)");
+   if(S.phase==="open")h+="<h2>Жмите!</h2>"+btn("skip","Показать ответ");
+   if(S.phase==="done")h+=btn("next","Дальше");
+  }
+  if(S.phase!=="lobby"&&S.phase!=="end")h+='<p><button style="font-size:13px;opacity:.6" onclick="if(this.dataset.y)act(\'reset\');else{this.dataset.y=1;this.textContent=\'Нажмите ещё раз: счёт сотрётся\'}">Начать заново</button></p>';
+  app.innerHTML=S.phase==="end"?h:`<div class="wrap"><main>${h}</main>${board()}</div>`;
+  presenter();
+  if($("qr"))new QRCode($("qr"),{text:url,width:240,height:240});
+ }
+ app.innerHTML="<h2>Создаём комнату…</h2>";
+}
+
+function player(){
+ const me=load("quiz-me")||{id:Math.random().toString(36).slice(2),name:""};
+ let net,last="",seen=0;
+ app.innerHTML=`<h1>Как вас зовут?</h1><input id="n" maxlength="16" value="${esc(me.name)}"><br><button id="go">Войти в игру</button><p id="e"></p>`;
+ $("go").onclick=()=>{
+  me.name=$("n").value.trim();if(!me.name)return;
+  save("quiz-me",me);connect();
+ };
+ function connect(){
+  app.innerHTML='<h2>Подключаемся…</h2><p id="w"></p>';
+  const base="nyquiz/"+room,send=o=>net.publish(base+"/host",JSON.stringify({...o,id:me.id}),{qos:1});
+  net=mqtt.connect(NET);window.send=send;
+  const hello=()=>send({t:"join",name:me.name});
+  net.on("connect",()=>net.subscribe(base+"/p/"+me.id,{qos:1},hello));
+  net.on("message",(t,m)=>{seen=Date.now();if(String(m)!==last){last=String(m);draw(JSON.parse(last))}});
+  let n=0;setInterval(()=>{if(net.connected)hello();
+   if(!seen&&++n>3&&$("w"))$("w").textContent=net.connected?"Ведущий не отвечает. Проверьте, что игра открыта на ноутбуке, и отсканируйте код заново.":"Нет связи с сервером. Отключите VPN или попробуйте мобильный интернет."},2500);
+ }
+ window.buzz=()=>{navigator.vibrate&&navigator.vibrate(80);window.send({t:"buzz"})};
+ window.pick=n=>window.send({t:"pick",n});
+ function draw(s){
+  let h=`<h2>${esc(me.name)}: ${s.score}</h2><p>Место: ${s.place}</p>`;
+  if(s.opts)h+="<h2>Вы первые! Выбирайте</h2>"+s.opts.map((o,n)=>`<button style="display:block;width:100%" onclick="pick(${n})">${o}</button>`).join("");
+  else h+=`<button class="buzz" onclick="buzz()" ${s.phase==="open"&&!s.out?"":"disabled"}>ЖМИ</button><p>${s.out?"Этот вопрос вы пропускаете":s.phase==="answer"?"Отвечает другой игрок":s.phase==="end"?"Игра окончена":"Смотрите на большой экран"}</p>`;
+  app.innerHTML=h;
+ }
+}
+</script></body></html>
